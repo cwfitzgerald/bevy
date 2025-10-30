@@ -55,7 +55,7 @@ use bevy_render::{
     sync_component::SyncComponentPlugin,
     sync_world::RenderEntity,
     texture::{CachedTexture, TextureCache},
-    view::{ExtractedView, Hdr, Msaa, ViewTarget},
+    view::{prepare_view_targets, ExtractedView, Hdr, Msaa, ViewTarget},
     ExtractSchedule, MainWorld, Render, RenderApp, RenderSystems,
 };
 use bevy_time::Time;
@@ -82,7 +82,9 @@ impl Plugin for Fsr3Plugin {
             .add_systems(
                 Render,
                 (
-                    prepare_fsr3_jitter_and_context.in_set(RenderSystems::ManageViews),
+                    prepare_fsr3_jitter_and_context
+                        .in_set(RenderSystems::ManageViews)
+                        .before(prepare_view_targets),
                     prepare_fsr3_textures.in_set(RenderSystems::PrepareResources),
                 ),
             )
@@ -304,7 +306,7 @@ impl ViewNode for Fsr3Node {
 
         // Calculate motion vector scale
         // Bevy's motion vectors are in render resolution, FSR3 expects them in pixels
-        let motion_vector_scale = [(render_size.x as f32), -(render_size.y as f32)];
+        let motion_vector_scale = [(render_size.x as f32), (render_size.y as f32)];
 
         let mut context = fsr3_context.context.lock().unwrap();
 

@@ -85,8 +85,8 @@ type DlssComponents = ();
 /// Marker component for the animated cubes
 #[derive(Component)]
 struct AnimatedCube {
-    /// The initial Y position of the cube
-    initial_y: f32,
+    /// The initial X position of the cube
+    initial_x: f32,
     /// Phase offset for the sine wave (0.0 to 1.0)
     phase: f32,
 }
@@ -245,13 +245,28 @@ fn modify_aa(
             .remove::<TaaComponents>()
             .remove::<DlssComponents>()
             .insert(Fsr3 {
-                quality_mode: Fsr3QualityMode::NativeAA,
+                quality_mode: Fsr3QualityMode::Performance,
                 ..default()
             });
     }
 
     // FSR3 Settings
     if let Some(mut fsr3) = fsr3 {
+        if keys.just_pressed(KeyCode::KeyQ) {
+            fsr3.quality_mode = Fsr3QualityMode::NativeAA;
+        }
+        if keys.just_pressed(KeyCode::KeyW) {
+            fsr3.quality_mode = Fsr3QualityMode::Quality;
+        }
+        if keys.just_pressed(KeyCode::KeyE) {
+            fsr3.quality_mode = Fsr3QualityMode::Balanced;
+        }
+        if keys.just_pressed(KeyCode::KeyR) {
+            fsr3.quality_mode = Fsr3QualityMode::Performance;
+        }
+        if keys.just_pressed(KeyCode::KeyT) {
+            fsr3.quality_mode = Fsr3QualityMode::UltraPerformance;
+        }
         if keys.just_pressed(KeyCode::KeyP) {
             fsr3.debug = !fsr3.debug;
         }
@@ -433,7 +448,38 @@ fn update_ui(
     }
 
     if let Some(fsr3) = fsr3 {
-        ui.push_str("\n----------\n\n");
+        ui.push_str("\n----------\n\nQuality\n");
+        draw_selectable_menu_item(
+            ui,
+            "NativeAA",
+            'Q',
+            fsr3.quality_mode == Fsr3QualityMode::NativeAA,
+        );
+        draw_selectable_menu_item(
+            ui,
+            "Quality",
+            'W',
+            fsr3.quality_mode == Fsr3QualityMode::Quality,
+        );
+        draw_selectable_menu_item(
+            ui,
+            "Balanced",
+            'E',
+            fsr3.quality_mode == Fsr3QualityMode::Balanced,
+        );
+        draw_selectable_menu_item(
+            ui,
+            "Performance",
+            'R',
+            fsr3.quality_mode == Fsr3QualityMode::Performance,
+        );
+        draw_selectable_menu_item(
+            ui,
+            "UltraPerformance",
+            'T',
+            fsr3.quality_mode == Fsr3QualityMode::UltraPerformance,
+        );
+        ui.push_str("\n");
         draw_selectable_menu_item(ui, "Debug Mode", 'P', fsr3.debug);
     }
 
@@ -497,13 +543,13 @@ fn setup(
 
     // Cubes
     for i in 0..5 {
-        let initial_y = 0.125;
+        let initial_x = i as f32 * 0.25 - 1.0;
         commands.spawn((
             Mesh3d(meshes.add(Cuboid::new(0.25, 0.25, 0.25))),
             MeshMaterial3d(cube_material.clone()),
-            Transform::from_xyz(i as f32 * 0.25 - 1.0, initial_y, -i as f32 * 0.5),
+            Transform::from_xyz(initial_x, 0.125, -i as f32 * 0.5),
             AnimatedCube {
-                initial_y,
+                initial_x,
                 phase: i as f32 / 5.0,
             },
         ));
@@ -574,7 +620,7 @@ fn animate_cubes(time: Res<Time>, mut cubes: Query<(&mut Transform, &AnimatedCub
         let wave_speed = 0.5;
         let wave_amplitude = 0.15;
         let t = time.elapsed_secs() * wave_speed + cube.phase * std::f32::consts::TAU;
-        transform.translation.y = cube.initial_y + wave_amplitude * (t.cos() * 0.5 + 0.5);
+        transform.translation.x = cube.initial_x + wave_amplitude * (t.cos() * 0.5 + 0.5);
     }
 }
 
