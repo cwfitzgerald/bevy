@@ -145,6 +145,9 @@ pub struct Fsr3 {
     /// Enable the sharpening pass.
     pub enable_sharpening: bool,
 
+    /// Enable the debug pass to visualize internal FSR3 buffers.
+    pub debug: bool,
+
     /// Sharpening strength (0.0 = no sharpening, 1.0 = maximum sharpening).
     pub sharpness: f32,
 }
@@ -154,7 +157,8 @@ impl Default for Fsr3 {
         Self {
             quality_mode: Fsr3QualityMode::Quality,
             reset: true,
-            enable_sharpening: true,
+            enable_sharpening: false,
+            debug: false,
             sharpness: 0.8,
         }
     }
@@ -300,7 +304,7 @@ impl ViewNode for Fsr3Node {
 
         // Calculate motion vector scale
         // Bevy's motion vectors are in render resolution, FSR3 expects them in pixels
-        let motion_vector_scale = [-(render_size.x as f32), -(render_size.y as f32)];
+        let motion_vector_scale = [(render_size.x as f32), -(render_size.y as f32)];
 
         let mut context = fsr3_context.context.lock().unwrap();
 
@@ -338,10 +342,12 @@ impl ViewNode for Fsr3Node {
             exposure: None, // Using pre_exposure instead
             reactive_mask: None,
             transparency_and_composition: None,
-            flags: FsrDispatchFlags::empty(),
+            flags: if fsr3.debug {
+                FsrDispatchFlags::DRAW_DEBUG_VIEW
+            } else {
+                FsrDispatchFlags::empty()
+            },
         };
-
-        println!("FSR3BB");
 
         // Execute FSR3
         context

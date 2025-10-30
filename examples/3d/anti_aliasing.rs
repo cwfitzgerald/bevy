@@ -7,11 +7,13 @@ use bevy::anti_alias::fsr3::Fsr3;
 use bevy::{
     anti_alias::{
         contrast_adaptive_sharpening::ContrastAdaptiveSharpening,
+        fsr3::Fsr3QualityMode,
         fxaa::{Fxaa, Sensitivity},
         smaa::{Smaa, SmaaPreset},
         taa::TemporalAntiAliasing,
     },
     asset::RenderAssetUsages,
+    camera_controller::free_camera::{FreeCamera, FreeCameraPlugin},
     core_pipeline::prepass::{DepthPrepass, MotionVectorPrepass},
     image::{ImageSampler, ImageSamplerDescriptor},
     light::CascadeShadowConfigBuilder,
@@ -37,10 +39,17 @@ fn main() {
     )));
 
     app.add_plugins(DefaultPlugins)
+        .add_plugins(FreeCameraPlugin)
         .add_systems(Startup, setup)
         .add_systems(
             Update,
-            (modify_aa, modify_sharpening, modify_projection, update_ui),
+            (
+                modify_aa,
+                modify_sharpening,
+                modify_projection,
+                update_ui,
+                animate_cubes,
+            ),
         );
 
     app.run();
@@ -73,6 +82,15 @@ type DlssComponents = (
 #[cfg(any(not(feature = "dlss"), feature = "force_disable_dlss"))]
 type DlssComponents = ();
 
+/// Marker component for the animated cubes
+#[derive(Component)]
+struct AnimatedCube {
+    /// The initial Y position of the cube
+    initial_y: f32,
+    /// Phase offset for the sine wave (0.0 to 1.0)
+    phase: f32,
+}
+
 fn modify_aa(
     keys: Res<ButtonInput<KeyCode>>,
     #[cfg(all(feature = "dlss", not(feature = "force_disable_dlss")))] camera: Single<
@@ -81,6 +99,7 @@ fn modify_aa(
             Option<&mut Fxaa>,
             Option<&mut Smaa>,
             Option<&TemporalAntiAliasing>,
+            Option<&Fsr3>,
             &mut Msaa,
             Option<&mut Dlss>,
         ),
@@ -92,7 +111,7 @@ fn modify_aa(
             Option<&mut Fxaa>,
             Option<&mut Smaa>,
             Option<&TemporalAntiAliasing>,
-            Option<&Fsr3>,
+            Option<&mut Fsr3>,
             &mut Msaa,
         ),
         With<Camera>,
@@ -103,7 +122,7 @@ fn modify_aa(
     mut commands: Commands,
 ) {
     #[cfg(all(feature = "dlss", not(feature = "force_disable_dlss")))]
-    let (camera_entity, fxaa, smaa, taa, mut msaa, dlss) = camera.into_inner();
+    let (camera_entity, fxaa, smaa, taa, fsr3, mut msaa, dlss) = camera.into_inner();
     #[cfg(any(not(feature = "dlss"), feature = "force_disable_dlss"))]
     let (camera_entity, fxaa, smaa, taa, fsr3, mut msaa) = camera.into_inner();
     let mut camera = commands.entity(camera_entity);
@@ -225,7 +244,17 @@ fn modify_aa(
             .remove::<Smaa>()
             .remove::<TaaComponents>()
             .remove::<DlssComponents>()
-            .insert(Fsr3::default());
+            .insert(Fsr3 {
+                quality_mode: Fsr3QualityMode::NativeAA,
+                ..default()
+            });
+    }
+
+    // FSR3 Settings
+    if let Some(mut fsr3) = fsr3 {
+        if keys.just_pressed(KeyCode::KeyP) {
+            fsr3.debug = !fsr3.debug;
+        }
     }
 
     // DLSS
@@ -403,6 +432,11 @@ fn update_ui(
         draw_selectable_menu_item(ui, "Ultra", 'R', smaa.preset == SmaaPreset::Ultra);
     }
 
+    if let Some(fsr3) = fsr3 {
+        ui.push_str("\n----------\n\n");
+        draw_selectable_menu_item(ui, "Debug Mode", 'P', fsr3.debug);
+    }
+
     #[cfg(all(feature = "dlss", not(feature = "force_disable_dlss")))]
     if let Some(dlss) = dlss {
         let pqm = dlss.perf_quality_mode;
@@ -463,10 +497,15 @@ fn setup(
 
     // Cubes
     for i in 0..5 {
+        let initial_y = 0.125;
         commands.spawn((
             Mesh3d(meshes.add(Cuboid::new(0.25, 0.25, 0.25))),
             MeshMaterial3d(cube_material.clone()),
-            Transform::from_xyz(i as f32 * 0.25 - 1.0, 0.125, -i as f32 * 0.5),
+            Transform::from_xyz(i as f32 * 0.25 - 1.0, initial_y, -i as f32 * 0.5),
+            AnimatedCube {
+                initial_y,
+                phase: i as f32 / 5.0,
+            },
         ));
     }
 
@@ -514,6 +553,7 @@ fn setup(
             },
             ..default()
         },
+        FreeCamera::default(),
     ));
 
     // example instructions
@@ -526,6 +566,16 @@ fn setup(
             ..default()
         },
     ));
+}
+
+/// Animates the cubes with a gentle sine wave motion
+fn animate_cubes(time: Res<Time>, mut cubes: Query<(&mut Transform, &AnimatedCube)>) {
+    for (mut transform, cube) in &mut cubes {
+        let wave_speed = 0.5;
+        let wave_amplitude = 0.15;
+        let t = time.elapsed_secs() * wave_speed + cube.phase * std::f32::consts::TAU;
+        transform.translation.y = cube.initial_y + wave_amplitude * (t.cos() * 0.5 + 0.5);
+    }
 }
 
 /// Writes a simple menu item that can be on or off.

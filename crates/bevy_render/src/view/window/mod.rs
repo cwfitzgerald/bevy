@@ -15,6 +15,7 @@ use core::{
     num::NonZero,
     ops::{Deref, DerefMut},
 };
+use std::sync::atomic::{AtomicU32, Ordering};
 use tracing::{debug, warn};
 use wgpu::{
     SurfaceConfiguration, SurfaceTargetUnsafe, TextureFormat, TextureUsages, TextureViewDescriptor,
@@ -188,6 +189,8 @@ impl WindowSurfaces {
     }
 }
 
+static CURRENT_FRAME: AtomicU32 = AtomicU32::new(0);
+
 /// (re)configures window surfaces, and obtains a swapchain texture for rendering.
 ///
 /// NOTE: `get_current_texture` in `prepare_windows` can take a long time if the GPU workload is
@@ -215,6 +218,19 @@ pub fn prepare_windows(
     render_device: Res<RenderDevice>,
     #[cfg(target_os = "linux")] render_instance: Res<RenderInstance>,
 ) {
+    CURRENT_FRAME.fetch_add(1, Ordering::Relaxed);
+
+    if CURRENT_FRAME.load(Ordering::Relaxed) == 200 {
+        unsafe {
+            render_device
+                .wgpu_device()
+                .start_graphics_debugger_capture()
+        };
+    }
+    if CURRENT_FRAME.load(Ordering::Relaxed) == 206 {
+        unsafe { render_device.wgpu_device().stop_graphics_debugger_capture() };
+    }
+
     for window in windows.windows.values_mut() {
         let window_surfaces = window_surfaces.deref_mut();
         let Some(surface_data) = window_surfaces.surfaces.get(&window.entity) else {
